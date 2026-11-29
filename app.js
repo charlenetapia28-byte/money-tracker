@@ -11,7 +11,7 @@ const CATS = {
 const CAT_COLORS = { Food:"#ff9966", Transport:"#5ab8ff", Household:"#b88cff", Apparel:"#ff7eb6", Insurance:"#9fb0c8", Sports:"#ffd166", Investment:"#4fd1c5", Hospital:"#ff6b6b", Extra:"#8d8d99", Salary:"#5fd4a0", Interest:"#5fd4a0", Transfer:"#a9b8ff" };
 const catColor = c => CAT_COLORS[c] || "#8d8d99";
 const normCat = c => c === "Boxing" ? "Sports" : c;   // old entries used "Boxing"
-const PAGE = 5, TREND_MONTHS = 6;
+const PAGE = 5, TREND_MONTHS = 12;
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -63,11 +63,11 @@ function setType(t) {
   $("add").textContent = addLabel();
   $("err").textContent = "";
 }
-function setAcct(a) { acct = a; for (const b of $("acctPick").children) b.classList.toggle("on", b.dataset.a === a); }
+function setAcct(a) { acct = a; $("acctSel").value = a; $("acctSel").classList.toggle("joint", a === "joint"); }
 $("tSp").addEventListener("click", () => setType("spending"));
 $("tIn").addEventListener("click", () => setType("income"));
 $("tTr").addEventListener("click", () => setType("transfer"));
-$("acctPick").addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (b) setAcct(b.dataset.a); });
+$("acctSel").addEventListener("change", e => setAcct(e.target.value));
 setType("spending");
 $("dt").value = nowLocal();
 const fmtAmt = d => d ? Number(d).toLocaleString("en-US") : "";
@@ -227,38 +227,53 @@ function render() {
 }
 
 /* ---------- six-month trend ---------- */
+// Months shown in the chart: the 12 months up to this month (or up to the month being viewed, if later),
+// stretched back to include the month being viewed if it is older.
+function trendRange() {
+  const now = new Date(), nowI = now.getFullYear() * 12 + now.getMonth(), selI = ym.y * 12 + ym.m;
+  const end = Math.max(nowI, selI), start = Math.min(end - (TREND_MONTHS - 1), selI - 1);
+  return { start, end };
+}
 function trendMonths() {
-  const out = [];
-  for (let i = TREND_MONTHS - 1; i >= 0; i--) { const d = new Date(ym.y, ym.m - i, 1); out.push({ y: d.getFullYear(), m: d.getMonth(), key: d.getFullYear() + "-" + pad(d.getMonth() + 1) }); }
+  const { start, end } = trendRange(), out = [];
+  for (let i = start; i <= end; i++) { const y = Math.floor(i / 12), m = i % 12; out.push({ y, m, key: y + "-" + pad(m + 1) }); }
   return out;
 }
+let trendScrolledTo = null;
 function drawTrend() {
-  const svg = $("trendSvg"), W = svg.clientWidth, H = svg.clientHeight;
+  const sc = $("tscroll"), svg = $("trendSvg"), H = sc.clientHeight, VW = sc.clientWidth;
   const ms = trendMonths(), tot = {};
   for (const m of ms) tot[m.key] = { i: 0, s: 0 };
   for (const e of entries) { const t = tot[e.at.slice(0, 7)]; if (!t) continue; const r = role(e); if (!r) continue; if (r.dir === "in") t.i += e.amount; else if (r.dir === "out" && !r.tr) t.s += e.amount; }
-  // one-line takeaway
+  // one-line takeaway about the month being viewed
   const spL = filter === "joint" ? "money out" : "spending", withData = ms.filter(m => tot[m.key].i || tot[m.key].s);
-  const c = tot[ms[5].key], p = tot[ms[4].key];
-  let ins = withData.length ? `Average ${spL} <b>${won(withData.reduce((a, m) => a + tot[m.key].s, 0) / withData.length)}</b> a month over ${withData.length} month${withData.length > 1 ? "s" : ""}.` : "No entries in these six months yet.";
-  if (p.s > 0 && c.s > 0) { const ch = Math.round((c.s - p.s) / p.s * 100); ins += ch === 0 ? ` ${MONTHS[ms[5].m]} matches ${MONTHS[ms[4].m]}.` : ` ${MONTHS[ms[5].m]} is <b>${Math.abs(ch)}% ${ch > 0 ? "higher" : "lower"}</b> than ${MONTHS[ms[4].m]}.`; }
+  const si = ms.findIndex(m => m.y === ym.y && m.m === ym.m), c = tot[ms[si].key], p = si > 0 ? tot[ms[si - 1].key] : null;
+  let ins = withData.length ? `Average ${spL} <b>${won(withData.reduce((a, m) => a + tot[m.key].s, 0) / withData.length)}</b> a month over ${withData.length} month${withData.length > 1 ? "s" : ""}.` : "No entries in these months yet.";
+  if (p && p.s > 0 && c.s > 0) { const ch = Math.round((c.s - p.s) / p.s * 100); ins += ch === 0 ? ` ${MONTHS[ms[si].m]} matches ${MONTHS[ms[si - 1].m]}.` : ` ${MONTHS[ms[si].m]} is <b>${Math.abs(ch)}% ${ch > 0 ? "higher" : "lower"}</b> than ${MONTHS[ms[si - 1].m]}.`; }
   $("insight").innerHTML = ins;
-  if (!W || !H) return;
+  if (!VW || !H) return;
   const top = Math.max(1, ...ms.map(m => Math.max(tot[m.key].i, tot[m.key].s)));
   const step = 10 ** Math.floor(Math.log10(top)), nice = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(k => k * step).find(v => v >= top);
-  const L = 40, R = 4, T = 16, B = 26, ph = H - T - B, gw = (W - L - R) / ms.length;
-  const bw = Math.max(6, Math.min(20, gw * 0.26)), y = v => T + ph - v / nice * ph;
+  const T = 16, B = 26, ph = H - T - B, gw = Math.max(58, VW / Math.min(ms.length, 6)), W = gw * ms.length;
+  const bw = Math.max(6, Math.min(18, gw * 0.24)), y = v => T + ph - v / nice * ph;
+  $("yax").innerHTML = [0, 0.5, 1].map(f => `<span style="top:${y(nice * f)}px">${f ? short(nice * f) : "0"}</span>`).join("");
   let h = "";
-  for (const f of [0, 0.5, 1]) h += `<line x1="${L}" x2="${W - R}" y1="${y(nice * f)}" y2="${y(nice * f)}" stroke="${f ? "#22222a" : "#34343d"}"${f ? ' stroke-dasharray="2 4"' : ""}/><text x="${L - 8}" y="${y(nice * f) + 4}" text-anchor="end" font-size="11" fill="#8d8d99">${f ? short(nice * f) : "0"}</text>`;
+  for (const f of [0, 0.5, 1]) h += `<line x1="0" x2="${W}" y1="${y(nice * f)}" y2="${y(nice * f)}" stroke="${f ? "#22222a" : "#34343d"}"${f ? ' stroke-dasharray="2 4"' : ""}/>`;
   ms.forEach((m, i) => {
-    const cx = L + gw * i + gw / 2, t = tot[m.key], sel = i === ms.length - 1, op = sel ? 1 : .5;
+    const cx = gw * i + gw / 2, t = tot[m.key], sel = i === si, op = sel ? 1 : .5;
     const bar = (v, x, col) => v ? `<rect x="${x}" y="${y(v)}" width="${bw}" height="${Math.max(1, T + ph - y(v))}" rx="3" fill="${col}" opacity="${op}"/>` : "";
+    const lab = MONTHS[m.m] + (m.m === 0 || i === 0 ? " ’" + String(m.y).slice(2) : "");
     h += `<g class="grp" data-y="${m.y}" data-m="${m.m}"><title>${MONTHS[m.m]} ${m.y}: in ${won(t.i)}, out ${won(t.s)}</title>` +
+      (sel ? `<rect x="${cx - gw / 2 + 3}" y="${T - 12}" width="${gw - 6}" height="${ph + 12 + B}" rx="8" fill="#ffffff" fill-opacity="0.05"/>` : "") +
       `<rect x="${cx - gw / 2}" y="${T - 12}" width="${gw}" height="${ph + 12 + B}" fill="transparent"/>` +
       bar(t.i, cx - bw - 2, "#5fd4a0") + bar(t.s, cx + 2, "#ff7b7b") +
-      `<text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="11.5" font-weight="${sel ? 600 : 400}" fill="${sel ? "#f3f3f6" : "#8d8d99"}">${MONTHS[m.m]}</text></g>`;
+      `<text x="${cx}" y="${H - 7}" text-anchor="middle" font-size="11.5" font-weight="${sel ? 600 : 400}" fill="${sel ? "#f3f3f6" : "#8d8d99"}">${lab}</text></g>`;
   });
+  svg.setAttribute("width", W); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = h;
+  // keep the month being viewed in sight, without fighting the person's own swiping
+  const want = ms[si].key + "|" + W;
+  if (trendScrolledTo !== want) { trendScrolledTo = want; const prevB = sc.style.scrollBehavior; sc.style.scrollBehavior = "auto"; sc.scrollLeft = Math.max(0, gw * si + gw / 2 - VW / 2); sc.style.scrollBehavior = prevB; }
 }
 $("trendSvg").addEventListener("click", e => { const g = e.target.closest(".grp"); if (!g) return; const yy = Number(g.dataset.y), mm = Number(g.dataset.m); if (yy !== ym.y || mm !== ym.m) setMonth(yy, mm); });
 const trendObs = new ResizeObserver(() => drawTrend()); trendObs.observe($("trend"));
@@ -278,9 +293,8 @@ function subscribeEntries() {
   if (unsubEntries) { unsubEntries(); unsubEntries = null; }
   entries = []; ready = false;
   if (!db || !current) { ready = true; render(); return; }
-  const first = new Date(ym.y, ym.m - (TREND_MONTHS - 1), 1);
-  const start = first.getFullYear() + "-" + pad(first.getMonth() + 1), nx = ym.m === 11 ? { y: ym.y + 1, m: 0 } : { y: ym.y, m: ym.m + 1 };
-  const end = nx.y + "-" + pad(nx.m + 1);
+  const r = trendRange(), key = i => Math.floor(i / 12) + "-" + pad(i % 12 + 1);
+  const start = key(r.start), end = key(r.end + 1);
   const timer = setTimeout(() => setMsg("Can't reach the shared data right now. Check your connection — entries will appear when it's back."), 10000);
   const q = fs.query(fs.collection(db, "ledgers", current, "entries"), fs.where("at", ">=", start), fs.where("at", "<", end));
   unsubEntries = fs.onSnapshot(q, s => {

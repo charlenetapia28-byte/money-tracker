@@ -55,11 +55,11 @@ input:focus,select:focus{border-color:#3a3a46;outline:none;box-shadow:0 0 0 3px 
 .ty.on{background:var(--s3);color:var(--ink);font-weight:600}
 .ty.sp.on{color:var(--r)}.ty.in.on{color:var(--g)}.ty.tr.on{color:var(--j)}
 .editnote{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#16192a;border:1px solid #2c3354;color:#d9e0ff;border-radius:10px;padding:8px 12px;margin:0 0 12px;font-size:14px}
-.grid{display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:10px}
+.grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:10px}
 .f{margin-top:10px}.grid .f{margin-top:0;display:flex;flex-direction:column;justify-content:flex-end}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px}
 .pick button.on{background:var(--s3);color:var(--ink);font-weight:600}
-.pick button[data-a=joint].on{color:var(--j)}
+#acctSel.joint{color:var(--j)}
 .err{color:var(--r);font-size:14px;margin:10px 0 0}.err:empty{display:none}
 .btn{display:block;width:100%;min-height:52px;margin-top:14px;border:0;border-radius:12px;font-weight:600;font-size:16px;background:var(--r);color:#2a0d0d}
 .btn.in{background:var(--g);color:#06210f}.btn.tr,.btn.pri{background:var(--j);color:#0f1533}
@@ -87,9 +87,14 @@ section{margin-top:30px}
 h3{font-size:16px;margin:0;font-weight:600}
 .leg{display:flex;gap:12px;font-size:12.5px;color:var(--mut)}
 .leg span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--c)}
-.trend{position:relative;height:200px}
-.trend svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.trend{position:relative;height:200px;display:flex}
+.yax{position:relative;width:40px;flex:none}
+.yax span{position:absolute;right:8px;font-size:11px;color:var(--mut);transform:translateY(-50%);white-space:nowrap}
+.tscroll{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.tscroll::-webkit-scrollbar{display:none}
+.tscroll svg{display:block;height:100%}
 .trend .grp{cursor:pointer}
+.thint{font-size:12px;color:var(--mut);margin:6px 0 0}
 .insight{font-size:13.5px;color:var(--mut);margin:10px 0 0}
 .insight b{color:var(--ink);font-weight:600}
 .bar{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;font-size:14px;margin:9px 0}
@@ -120,8 +125,6 @@ h3{font-size:16px;margin:0;font-weight:600}
 .pager button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .pager span{min-width:18px;text-align:center;color:var(--mut);line-height:40px}
 .hint{color:var(--mut);font-size:13px;margin:8px 0 0}
-.imp summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:32px}
-.imp textarea{width:100%;margin:8px 0;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 inherit;resize:vertical}
 .ov{position:fixed;inset:0;background:rgba(4,4,6,.8);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;padding:16px;z-index:9;overflow-y:auto}
 .dlg{background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:22px;width:min(420px,100%);max-height:calc(100dvh - 32px);overflow-y:auto}
 .dlg.c{text-align:center}
@@ -140,7 +143,7 @@ h3{font-size:16px;margin:0;font-weight:600}
 .legal a,.dlg a{color:var(--j)}
 @media(display-mode:standalone){.wrap{padding-top:calc(12px + env(safe-area-inset-top))}}
 @media(max-width:600px){
-  .grid{grid-template-columns:1.3fr 1fr}.grid .cat{grid-column:1/-1}
+  .grid{grid-template-columns:1fr 1fr}
   .sums{gap:6px}.sum{padding:10px}
   .day{min-height:54px;font-size:9.5px;padding:3px 2px}
   .bar{grid-template-columns:104px 1fr auto;gap:8px}
@@ -150,7 +153,7 @@ h3{font-size:16px;margin:0;font-weight:600}
 @media(max-width:400px){
   .sums{grid-template-columns:1fr 1fr}
   .sums .sum:last-child{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline}
-  .grid{grid-template-columns:1.6fr 1fr;gap:8px}
+  .grid{gap:8px}
   .cal{gap:3px}.day{min-height:50px}.day .n{font-size:12px}
   .ty,.seg button{font-size:14px}
   .brand{font-size:14px}
@@ -186,8 +189,8 @@ h3{font-size:16px;margin:0;font-weight:600}
       <div class="f"><label for="dt">Date and time</label><input id="dt" type="datetime-local"></div>
       <div class="f"><label for="amt">Amount (₩)</label><input id="amt" type="text" inputmode="numeric" enterkeyhint="next" autocomplete="off" placeholder="₩0"></div>
       <div class="f cat" id="catBox"><label for="cat">Category</label><select id="cat"></select></div>
+      <div class="f" id="acctRow"><label for="acctSel" id="acctLbl">Paid from</label><select id="acctSel"><option value="own">My account</option><option value="joint">Joint account</option></select></div>
     </div>
-    <div class="f" id="acctRow"><span class="lb" id="acctLbl">Paid from</span><div class="pick" id="acctPick"><button type="button" data-a="own" class="on">My account</button><button type="button" data-a="joint">Joint account</button></div></div>
     <div class="f"><label for="txt" id="txtLbl">Content</label><input id="txt" type="text" maxlength="200" enterkeyhint="done" placeholder="What was it for?" autocomplete="off"></div>
     <button class="btn" id="add" type="submit">Add entry</button>
     <button class="btn sec" id="cancelEdit" type="button" hidden>Cancel editing</button>
@@ -209,8 +212,9 @@ h3{font-size:16px;margin:0;font-weight:600}
     </div>
     <p class="note" id="note" hidden></p>
     <div class="box">
-      <div class="bh"><h3>Last six months</h3><div class="leg" id="leg"></div></div>
-      <div class="trend" id="trend"><svg id="trendSvg" role="img" aria-label="Income and spending for the last six months"></svg></div>
+      <div class="bh"><h3>Monthly trend</h3><div class="leg" id="leg"></div></div>
+      <div class="trend" id="trend"><div class="yax" id="yax"></div><div class="tscroll" id="tscroll"><svg id="trendSvg" role="img" aria-label="Income and spending by month"></svg></div></div>
+      <p class="thint">Swipe the chart to see other months · tap a month to open it</p>
       <p class="insight" id="insight"></p>
     </div>
     <div class="box"><div class="bh"><h3>Spending by category</h3></div><div id="bars"></div></div>
@@ -221,18 +225,6 @@ h3{font-size:16px;margin:0;font-weight:600}
       <nav class="pager" id="pager" aria-label="Pages of entries"></nav>
       <p class="hint">Tap an entry to edit or delete it.</p>
     </div>
-    <details class="box imp" id="imp">
-      <summary>Bring in entries from the claude.ai tracker</summary>
-      <div id="legacy" hidden style="display:none">
-        <p class="empty" id="legacyTxt"></p>
-        <button class="pill" id="legacyBtn">Move them into this calendar</button>
-        <p class="empty" id="legacyMsg" role="status"></p>
-      </div>
-      <p class="empty">From the claude.ai tracker: tap “Copy all entries” there, then paste here. Importing twice won’t create duplicates.</p>
-      <textarea id="impTxt" rows="4" placeholder="Paste copied entries here"></textarea>
-      <button class="pill" id="impBtn">Import entries</button>
-      <p class="empty" id="impMsg" role="status"></p>
-    </details>
   </section>
 </div>
 
