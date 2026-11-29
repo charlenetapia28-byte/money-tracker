@@ -30,7 +30,7 @@ const showCode = c => c.slice(0, 5) + "-" + c.slice(5);
 let type = "spending", acct = "own", filter = "all", selDay = null, page = 1, editingId = null, delArm = false, delTimer = null;
 let ym = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
 let entries = [], jointAll = [], ready = false;
-let uid = null, myName = null, profile = {}, ledgers = [], ledgersLoaded = false, current = null, legacy = [];
+let uid = null, myName = null, profile = {}, ledgers = [], ledgersLoaded = false, current = null;
 let fs = null, au = null, db = null, auth = null;
 let unsubEntries = null, unsubJoint = null, unsubLedgers = null, sheetKind = null;
 let pendingJoin = (() => { try { const p = new URLSearchParams(location.search); const c = normCode(p.get("join")); if (c) { p.delete("join"); history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : "") + location.hash); } return c || null; } catch { return null; } })();
@@ -303,7 +303,7 @@ async function setCurrent(id, save) {
   if (id === current) { renderBar(); return; }
   current = id; filter = "all"; selDay = null; page = 1;
   if (editingId) stopEdit();
-  renderBar(); renderChips(); subscribeEntries(); subscribeJoint(); checkLegacy();
+  renderBar(); renderChips(); subscribeEntries(); subscribeJoint();
   if (save && id && profile.current !== id) { profile.current = id; try { await fs.setDoc(fs.doc(db, "users", uid), { current: id }, { merge: true }); } catch {} }
 }
 
@@ -447,7 +447,7 @@ function openShare() {
     <button class="btn sec" id="shCopy">Copy code</button>
     <div class="lbl">Members (${L.members.length})</div>
     ${sorted.map(id => `<div class="mem"><span>${esc(memberName(L, id))}${id === uid ? "<small>(you)</small>" : ""}${id === L.owner ? "<small>· owner</small>" : ""}</span>${owner && id !== uid ? `<button class="sm${shareArm === id ? " arm" : ""}" data-rm="${esc(id)}">${shareArm === id ? "Tap again to remove" : "Remove"}</button>` : ""}</div>`).join("")}
-    ${owner ? `<p style="margin-top:12px">Removing someone also changes the invite code, so the old code stops working.</p>` : `<button class="btn dng${shareArm === "__leave" ? " arm" : ""}" id="shLeave">${shareArm === "__leave" ? "Tap again to leave" : "Leave this calendar"}</button>`}
+    ${owner ? `<p style="margin-top:12px">Removing someone also changes the invite code, so the old code stops working.</p><button class="btn dng" id="shDelCal">Delete this calendar</button>` : `<button class="btn dng${shareArm === "__leave" ? " arm" : ""}" id="shLeave">${shareArm === "__leave" ? "Tap again to leave" : "Leave this calendar"}</button>`}
     <button class="btn plain" id="shX">Close</button><p class="derr" role="alert"></p>`);
   const copy = async (text, btn, label) => {
     try { await navigator.clipboard.writeText(text); btn.textContent = "Copied ✓"; }
@@ -469,6 +469,7 @@ function openShare() {
       await batch.commit();
     } catch (err) { sheetErr(errText(err, "Couldn't remove them. Try again.")); b.disabled = false; }
   }));
+  if ($("shDelCal")) $("shDelCal").addEventListener("click", () => { shareArm = null; askDeleteLedger(L); });
   const lv = $("shLeave");
   if (lv) lv.addEventListener("click", async () => {
     if (shareArm !== "__leave") { shareArm = "__leave"; openShare(); return; }
@@ -478,8 +479,69 @@ function openShare() {
   });
 }
 
+/* ---------- "are you sure?" ---------- */
+// back: reopens the sheet you came from if they cancel. run: does the work and throws to show an error.
+function confirmBox({ title, body, yes, back, run }) {
+  openSheet("confirm", `<h2>${esc(title)}</h2>${body}
+    <button class="btn dng" id="cfYes" style="background:#2a1616">${esc(yes)}</button>
+    <button class="btn sec" id="cfNo">Cancel</button><p class="derr" role="alert"></p>`);
+  $("cfNo").addEventListener("click", () => back ? back() : closeSheet());
+  $("cfYes").addEventListener("click", async () => {
+    const b = $("cfYes"); b.disabled = true; $("cfNo").disabled = true; b.textContent = "Deleting…";
+    try { await run(); closeSheet(); }
+    catch (err) { b.disabled = false; $("cfNo").disabled = false; b.textContent = yes; sheetErr(err && err.code === "auth/popup-closed-by-user" ? "You need to confirm with Google to continue. Try again." : errText(err, "Something went wrong. Try again.")); }
+  });
+}
+
+/* ---------- one-time repair of the first move ---------- */
+// 1) Entries brought over from the claude.ai tracker were saved with the importer's account, so some of
+//    one person's entries showed under the other. This credits each entry to the name written on it.
+// 2) Entries added to the old app after the first move were never copied. This copies any that are missing.
+async function houseRepair(map) {
+  const ref = fs.doc(db, "ledgers", HOUSE), snap = await fs.getDoc(ref);
+  if (snap.exists()) {
+    const nameToUid = {}; for (const [u, n] of Object.entries(map)) nameToUid[n] = u;
+    const [old, cur] = await Promise.all([fs.getDocs(fs.collection(db, "entries")), fs.getDocs(fs.collection(db, "ledgers", HOUSE, "entries"))]);
+    const have = new Map(cur.docs.map(d => [d.id, d.data() || {}]));
+    const ops = [];
+    for (const d of old.docs) {
+      const c = clean(d.id, d.data()); if (!c) continue;
+      const who = nameToUid[c.byName] || c.by || uid, h = have.get(c.id);
+      if (!h) ops.push([c.id, { type: c.type, amount: c.amount, category: c.category, content: c.content, at: c.at, acct: "own", by: who, byName: c.byName, createdAt: c.createdAt || Date.now() }]);
+      else if (h.by !== who && (h.byName || "") === c.byName) ops.push([c.id, { ...h, by: who }]);
+    }
+    if (ops.length) setMsg("Updating your entries…", true);
+    for (let i = 0; i < ops.length; i += 400) {
+      const b = fs.writeBatch(db);
+      for (const [id, data] of ops.slice(i, i + 400)) b.set(fs.doc(db, "ledgers", HOUSE, "entries", id), data);
+      await b.commit();
+    }
+    if (ops.length) setMsg("");
+  }
+  profile.fix1 = true;
+  try { await fs.setDoc(fs.doc(db, "users", uid), { fix1: true }, { merge: true }); } catch {}
+}
+
+/* ---------- delete a whole calendar (owner only) ---------- */
+async function deleteLedger(L) {
+  if (L.id === current) { if (unsubEntries) unsubEntries(); if (unsubJoint) unsubJoint(); unsubEntries = unsubJoint = null; }
+  const s = await fs.getDocs(fs.collection(db, "ledgers", L.id, "entries"));
+  for (let i = 0; i < s.docs.length; i += 8) { const b = fs.writeBatch(db); s.docs.slice(i, i + 8).forEach(d => b.delete(fs.doc(db, "ledgers", L.id, "entries", d.id))); await b.commit(); }
+  const b = fs.writeBatch(db); if (L.inviteCode) b.delete(fs.doc(db, "invites", L.inviteCode)); b.delete(fs.doc(db, "ledgers", L.id)); await b.commit();
+}
+function askDeleteLedger(L) {
+  const others = L.members.length - 1;
+  confirmBox({
+    title: `Delete “${L.name}”?`,
+    body: `<p>This permanently deletes the calendar and <b>every entry in it</b>${others ? `, for <b>all ${L.members.length} members</b>. ${others === 1 ? "The other member loses" : "The other members lose"} it too` : ""}.</p>
+      <p>Deleted entries can’t be recovered.</p>`,
+    yes: "Yes, delete this calendar",
+    back: openShare,
+    run: async () => { await deleteLedger(L); setMsg(`“${L.name}” was deleted.`, true); setTimeout(() => setMsg(""), 3000); }
+  });
+}
+
 /* ---------- account: name, sign out, delete account (required by Google Play) ---------- */
-let accArm = false;
 function openAccount() {
   const email = auth && auth.currentUser && auth.currentUser.email || "";
   openSheet("account", `<h2>Account</h2><p>${esc(email)}</p>
@@ -488,11 +550,11 @@ function openAccount() {
     <button class="btn sec" id="acOut">Sign out</button>
     <div class="lbl" style="margin-top:22px">Delete account</div>
     <p>Removes you from every calendar, deletes your profile and sign-in, and deletes any calendar where you are the only member. Entries you added to calendars shared with others stay there for the other members. This can’t be undone.</p>
-    <button class="btn dng${accArm ? " arm" : ""}" id="acDel">${accArm ? "Tap again to delete my account" : "Delete my account"}</button>
+    <button class="btn dng" id="acDel">Delete my account</button>
     <button class="btn plain" id="acX">Close</button>
     <p class="derr" role="alert"></p>
     <p class="legal"><a href="./privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>`);
-  $("acX").addEventListener("click", () => { accArm = false; closeSheet(); });
+  $("acX").addEventListener("click", closeSheet);
   $("acOut").addEventListener("click", () => { closeSheet(); if (auth) au.signOut(auth); });
   $("acSave").addEventListener("click", async () => {
     const n = $("acName").value.trim(); if (!n) return sheetErr("Please type your name.");
@@ -504,11 +566,20 @@ function openAccount() {
     } catch (err) { sheetErr(errText(err, "Couldn't save your name. Try again.")); }
     finally { $("acSave").disabled = false; }
   });
-  $("acDel").addEventListener("click", async () => {
-    if (!accArm) { accArm = true; openAccount(); return; }
-    accArm = false; const b = $("acDel"); b.disabled = true; b.textContent = "Deleting…";
-    try { await deleteAccount(); closeSheet(); }
-    catch (err) { b.disabled = false; b.textContent = "Delete my account"; sheetErr(err && err.code === "auth/popup-closed-by-user" ? "Sign in again to confirm, then try once more." : errText(err, "Couldn't delete your account. Try again.")); }
+  $("acDel").addEventListener("click", () => {
+    const solo = ledgers.filter(L => L.members.length === 1).map(L => "“" + esc(L.name) + "”");
+    confirmBox({
+      title: "Delete your account?",
+      body: `<p>Are you sure? <b>This can’t be undone, and your data can’t be recovered.</b></p>
+        <p>• Your profile and Google sign-in for this app will be deleted.<br>
+        • You’ll be removed from every calendar you’re in.<br>
+        ${solo.length ? `• ${solo.join(", ")} ${solo.length === 1 ? "has" : "have"} only you in ${solo.length === 1 ? "it" : "them"}, so ${solo.length === 1 ? "it" : "they"} and all ${solo.length === 1 ? "its" : "their"} entries will be deleted.<br>` : ""}
+        • Entries you added to calendars shared with others stay there for the other members.</p>
+        <p>Google may ask you to sign in once more to confirm.</p>`,
+      yes: "Yes, delete my account",
+      back: openAccount,
+      run: deleteAccount
+    });
   });
 }
 async function deleteAccount() {
@@ -516,11 +587,8 @@ async function deleteAccount() {
   if (!DEMO && au.reauthenticateWithPopup) await au.reauthenticateWithPopup(auth.currentUser, new au.GoogleAuthProvider());
   for (const L of ledgers.slice()) {
     const ref = fs.doc(db, "ledgers", L.id), others = L.members.filter(x => x !== uid);
-    if (!others.length) {
-      const s = await fs.getDocs(fs.collection(db, "ledgers", L.id, "entries"));
-      for (let i = 0; i < s.docs.length; i += 8) { const b = fs.writeBatch(db); s.docs.slice(i, i + 8).forEach(d => b.delete(fs.doc(db, "ledgers", L.id, "entries", d.id))); await b.commit(); }
-      const b = fs.writeBatch(db); if (L.inviteCode) b.delete(fs.doc(db, "invites", L.inviteCode)); b.delete(ref); await b.commit();
-    } else if (L.owner === uid) {
+    if (!others.length) await deleteLedger(L);
+    else if (L.owner === uid) {
       await fs.updateDoc(ref, { owner: others[0], members: fs.arrayRemove(uid), ["memberNames." + uid]: fs.deleteField() });
     } else {
       await fs.updateDoc(ref, { members: fs.arrayRemove(uid), ["memberNames." + uid]: fs.deleteField() });
@@ -543,6 +611,10 @@ async function legacySetup() {
   const map = {};
   for (const d of ppl.docs) { const v = d.data() || {}; if (typeof v.uid === "string") map[v.uid] = String(v.name || d.id); }
   if (!map[uid]) return;
+  if (!profile.houseDone) await houseSetup(map);
+  if (!profile.fix1) await houseRepair(map);
+}
+async function houseSetup(map) {
   if (!myName) { myName = map[uid]; profile.name = myName; try { await fs.setDoc(fs.doc(db, "users", uid), { name: myName }, { merge: true }); } catch {} }
   const ref = fs.doc(db, "ledgers", HOUSE);
   const snap = await fs.getDoc(ref);
@@ -555,70 +627,31 @@ async function legacySetup() {
   } else if (!(data.members || []).includes(uid)) {
     await fs.updateDoc(ref, { members: fs.arrayUnion(uid), ["memberNames." + uid]: myName });
   }
-  if (data && data.migrated) return;
+  const done = async () => { profile.houseDone = true; try { await fs.setDoc(fs.doc(db, "users", uid), { houseDone: true }, { merge: true }); } catch {} };
+  if (data && data.migrated) return done();
   setMsg("Moving your entries into the new version…", true);
   const old = await fs.getDocs(fs.collection(db, "entries"));
   const rows = old.docs.map(d => clean(d.id, d.data())).filter(Boolean);
+  const nameToUid = {}; for (const [u, n] of Object.entries(map)) nameToUid[n] = u;
   for (let i = 0; i < rows.length; i += 400) {
     const b = fs.writeBatch(db);
-    for (const c of rows.slice(i, i + 400)) b.set(fs.doc(db, "ledgers", HOUSE, "entries", c.id), { type: c.type, amount: c.amount, category: c.category, content: c.content, at: c.at, acct: "own", by: c.by || uid, byName: c.byName, createdAt: c.createdAt || Date.now() });
+    for (const c of rows.slice(i, i + 400)) b.set(fs.doc(db, "ledgers", HOUSE, "entries", c.id), { type: c.type, amount: c.amount, category: c.category, content: c.content, at: c.at, acct: "own", by: nameToUid[c.byName] || c.by || uid, byName: c.byName, createdAt: c.createdAt || Date.now() });
     await b.commit();
   }
+  profile.fix1 = true; try { await fs.setDoc(fs.doc(db, "users", uid), { fix1: true }, { merge: true }); } catch {}
   await fs.updateDoc(ref, { migrated: true });
+  await done();
   setMsg("");
 }
-
-/* ---------- older versions ---------- */
-// The first two-person version kept entries in a top-level "entries" list. Each person can bring in the ones they wrote.
-async function checkLegacy() {
-  $("legacy").hidden = true; legacy = [];
-  return; // replaced by legacySetup()
-  try {
-    const s = await fs.getDocs(fs.query(fs.collection(db, "entries"), fs.where("by", "==", uid)));
-    legacy = s.docs.map(d => clean(d.id, d.data())).filter(Boolean);
-  } catch { legacy = []; }
-  if (legacy.length) {
-    $("legacyTxt").textContent = `${legacy.length} of your entries from the first version can be copied into “${cur() ? cur().name : "this calendar"}”. Doing it twice won't create duplicates.`;
-    $("legacy").hidden = false;
-  }
-}
-async function writeEntries(rows, idOf) {
-  for (let i = 0; i < rows.length; i += 8) {
-    const batch = fs.writeBatch(db);
-    for (const r of rows.slice(i, i + 8)) batch.set(fs.doc(db, "ledgers", current, "entries", idOf(r)), { type: r.type, amount: r.amount, category: r.category, content: r.content, at: r.at, acct: r.acct || "own", by: r.by || uid, byName: r.byName || myName, createdAt: r.createdAt || Date.now() });
-    await batch.commit();
-  }
-}
-$("legacyBtn").addEventListener("click", async () => {
-  const out = $("legacyMsg");
-  if (!legacy.length || !current) return;
-  $("legacyBtn").disabled = true; out.textContent = "Copying " + legacy.length + " entries…";
-  try { await writeEntries(legacy, r => "old-" + r.id); out.textContent = "Done. " + legacy.length + " entries copied."; }
-  catch (err) { out.textContent = errText(err, "Copying failed. Try again."); }
-  finally { $("legacyBtn").disabled = false; }
-});
-function hash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
-$("impBtn").addEventListener("click", async () => {
-  const out = $("impMsg");
-  if (!db || !uid || !current) { out.textContent = "Create or join a calendar first."; return; }
-  let list;
-  try { list = JSON.parse($("impTxt").value); if (!Array.isArray(list)) throw 0; } catch { out.textContent = "That doesn't look like copied entries. Copy them again from the old tracker."; return; }
-  const rows = list.map(v => clean("", v)).filter(Boolean).map(r => ({ ...r, by: uid }));
-  if (!rows.length) { out.textContent = "No entries found in what you pasted."; return; }
-  $("impBtn").disabled = true; out.textContent = "Importing " + rows.length + " entries…";
-  try { await writeEntries(rows, r => "imp-" + hash([r.at, r.type, r.amount, r.category, r.content, r.byName].join("|"))); out.textContent = "Imported " + rows.length + " entries."; $("impTxt").value = ""; }
-  catch (err) { out.textContent = errText(err, "Import failed. Try again."); }
-  finally { $("impBtn").disabled = false; }
-});
 
 /* ---------- sign-in ---------- */
 function resetAll() {
   if (unsubEntries) unsubEntries(); if (unsubJoint) unsubJoint(); if (unsubLedgers) unsubLedgers();
   unsubEntries = unsubJoint = unsubLedgers = null;
-  entries = []; jointAll = []; ledgers = []; ledgersLoaded = false; current = null; myName = null; profile = {}; legacy = [];
+  entries = []; jointAll = []; ledgers = []; ledgersLoaded = false; current = null; myName = null; profile = {};
   filter = "all"; selDay = null; page = 1; editingId = null; ready = false;
   $("editNote").hidden = true; $("cancelEdit").hidden = true; $("delEdit").hidden = true; setType("spending");
-  closeSheet(); renderBar(); renderChips(); $("legacy").hidden = true;
+  closeSheet(); renderBar(); renderChips();
 }
 
 $("gbtn").addEventListener("click", async () => {
