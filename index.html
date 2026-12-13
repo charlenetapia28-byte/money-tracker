@@ -347,6 +347,68 @@ body.railopen .wrap{padding-left:calc(80px + env(safe-area-inset-left))}
   body.railopen .sum{padding:10px 8px}
   body.railopen .sum b{font-size:14.5px}
 }
+/* ---------- v13: more compact — smaller type, tighter spacing between boxes ---------- */
+body{font-size:15px;line-height:1.45}
+.wrap{padding-top:calc(10px + env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+.top{margin-bottom:12px}
+.top .iconbtn,.iconbtn{width:36px;height:36px}.iconbtn svg{width:17px;height:17px}
+.brand{font-size:14px}
+h1{font-size:clamp(21px,5.6vw,27px)}
+.avbtn .av{width:38px;height:38px;font-size:19px}
+.avbtn::after{width:17px;height:17px;font-size:10px}
+.edit{width:34px;height:34px;font-size:16px}
+.evsub{margin-top:2px}
+.calbar{margin:8px 0 10px}
+.calpick{min-height:38px;font-size:13.5px}
+.pill{min-height:38px;padding:0 14px;font-size:13.5px}
+.msg{padding:10px 12px;margin-bottom:10px;font-size:13.5px}
+.tabpanel{border-radius:16px}
+.views button{min-height:44px;font-size:15px}
+.views button:first-child{border-radius:16px 0 0 0}.views button:last-child{border-radius:0 16px 0 0}
+.pbody{padding:10px}
+section,.pbody section{margin-top:10px}
+.card,.box{padding:12px;border-radius:14px}
+.box{margin-top:8px}
+.bh{margin-bottom:8px}
+h3{font-size:15px}
+label,.lb{font-size:12px;margin-bottom:4px}
+input,select{min-height:40px;font-size:15px;border-radius:10px;padding:6px 10px}
+.f{margin-top:8px}
+.grid{gap:8px}
+.types,.pick,.seg,.pmodes,.themes{border-radius:11px;padding:3px;gap:3px}
+.types{margin-bottom:10px}
+.pmodes{margin-bottom:8px}
+.ty,.pick button,.seg button,.pmodes button,.themes button{min-height:36px;font-size:14px;border-radius:8px}
+.ty.add{font-size:12.5px}
+.seg{margin-top:8px}
+.btn{min-height:44px;margin-top:10px;font-size:15px;border-radius:11px}
+.mnav h2,#plabel{font-size:17px}
+.arrow{width:36px;height:36px;border-radius:10px;font-size:17px}
+.sums{gap:6px;margin-top:8px}
+.sum{padding:9px 11px;border-radius:12px}
+.sum span{font-size:12px}
+.sum b{font-size:clamp(15px,4vw,19px)}
+.note{font-size:12.5px;margin-top:6px}
+.trend{height:170px}
+.cal{gap:3px}
+.day{min-height:50px;border-radius:8px}
+.ent{padding:10px;gap:1px 10px}
+.ent .d{font-size:12px}
+.leg{font-size:12px;gap:10px}
+/* ---------- v14: carried-over balance in Summary ---------- */
+.sums .sum.netc{grid-column:1/-1;display:block}
+.netc .nr{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.netc .nr span{font-size:12.5px;color:var(--mut)}
+.netc .nr b{font-size:clamp(15px,4vw,19px)}
+.netc .nr.sub{margin-top:4px}
+.netc .nr.sub em{font-style:normal;font-size:14px;font-weight:500}
+.netc .nr.tot{margin-top:6px;padding-top:7px;border-top:1px solid var(--line)}
+.netc .nr.tot span{color:var(--ink);font-weight:600;font-size:13px}
+/* ---------- v15: Income/Spending share the row evenly; smaller calendar name; logo only ---------- */
+#vSummary .sums{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+h1{font-size:clamp(19px,5vw,22px);letter-spacing:-.01em}
+.avbtn .av{width:34px;height:34px;font-size:17px}
+.brand img{width:30px;height:30px}
 </style>
 </head>
 <body>
@@ -355,7 +417,7 @@ body.railopen .wrap{padding-left:calc(80px + env(safe-area-inset-left))}
   <header class="top">
     <div class="topl"><button class="iconbtn railbtn" id="railBtn" type="button" hidden aria-expanded="false" aria-controls="rail" data-i18n-aria="rail.show" aria-label="Show my calendars"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
       <button class="iconbtn" id="acctBtn" type="button" hidden data-i18n-aria="top.account" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
-    <div class="brand"><img src="./icons/icon-192.png" alt="" width="26" height="26"><span class="bt">Shared Money Tracker</span></div>
+    <div class="brand"><img src="./icons/icon-192.png" alt="Shared Money Tracker" width="30" height="30"></div>
     <div class="topr"><button class="iconbtn" id="themeBtn" aria-label="Switch to light mode"></button></div>
   </header>
   <div id="msg" class="msg info">Connecting…</div>
@@ -384,7 +446,7 @@ body.railopen .wrap{padding-left:calc(80px + env(safe-area-inset-left))}
   <form class="card" id="form" novalidate>
     <div class="editnote" id="editNote" hidden><span data-i18n="f.editing">Editing an entry</span></div>
     <div class="types" role="group" aria-label="Entry type">
-      <button type="button" class="ty sp on" id="tSp" data-i18n="type.spending">Spending</button>
+      <button type="button" class="ty sp on" id="tSp" data-i18n="type.spending">Expenses</button>
       <button type="button" class="ty in" id="tIn" data-i18n="type.income">Income</button>
       <button type="button" class="ty tr" id="tTr">＋ Joint account</button>
     </div>
@@ -422,7 +484,7 @@ body.railopen .wrap{padding-left:calc(80px + env(safe-area-inset-left))}
 
   <div id="vSummary" hidden>
     <div class="pmodes" id="pmodes" role="tablist">
-      <button data-p="month" data-i18n="per.month">Month</button><button data-p="cycle" data-i18n="per.cycle">Pay cycle</button><button data-p="custom" data-i18n="per.custom">Custom</button>
+      <button data-p="cycle" data-i18n="per.cycle">Pay cycle</button><button data-p="month" data-i18n="per.month">Month</button><button data-p="custom" data-i18n="per.custom">Custom</button>
     </div>
     <div class="mnav" id="pnav">
       <button class="arrow" id="pprev" data-i18n-aria="per.prev" aria-label="Previous period">‹</button>
@@ -441,7 +503,7 @@ body.railopen .wrap{padding-left:calc(80px + env(safe-area-inset-left))}
     <div class="sums">
       <div class="sum g"><span id="lIn">Income</span><b id="sIn">₩0</b></div>
       <div class="sum r"><span id="lSp">Spending</span><b id="sSp">₩0</b></div>
-      <div class="sum"><span id="lNet">Net balance</span><b id="sNet">₩0</b></div>
+      <div class="sum netc"><div class="nr"><span id="lNet">Net balance</span><b id="sNet">₩0</b></div><div class="nr sub" id="carryRow" hidden><span id="lCarry">Carried over</span><em id="sCarry">₩0</em></div><div class="nr tot" id="totRow" hidden><span id="lTot">Balance now</span><b id="sTot">₩0</b></div></div>
     </div>
     <p class="note" id="note" hidden></p>
     <div class="box" id="trendBox">

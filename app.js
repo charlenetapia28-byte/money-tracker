@@ -204,7 +204,7 @@ $("list").addEventListener("click", e => { const b = e.target.closest(".ent[data
 // Month (1st to last day), Pay cycle (e.g. the 20th to the 19th; start day shared per calendar), or Custom (any two dates).
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-let sumMode = ["month", "cycle", "custom"].includes(lsGet("mt.sumMode", "")) ? lsGet("mt.sumMode") : "month";
+let sumMode = ["month", "cycle", "custom"].includes(lsGet("mt.sumMode", "")) ? lsGet("mt.sumMode") : "cycle";
 let cycStart = null;   // start date of the pay cycle being viewed; null = the current one
 let custom = { from: lsGet("mt.from", ""), to: lsGet("mt.to", "") };
 const cycleDay = () => { const L = cur(), d = Number(L && L.cycleDay); return d >= 1 && d <= 28 ? d : 1; };
@@ -363,6 +363,19 @@ function renderSummary() {
   let net = inc - sp - moved;
   if (joint) { net = 0; for (const e of jointAll) { if (e.at.slice(0, 10) > r.to) continue; const ro = role(e); if (ro) net += ro.dir === "in" ? e.amount : -e.amount; } }
   $("sNet").textContent = won(net); $("sNet").style.color = net < 0 ? "var(--r)" : net > 0 ? "var(--g)" : "";
+  // Carried over: everything before this period, so last period's balance shows up here too.
+  let carry = 0;
+  if (!joint) for (const e of entries) { if (e.at.slice(0, 10) >= r.from) continue; const ro = role(e); if (!ro) continue; if (ro.dir === "in") carry += e.amount; else if (ro.dir === "out") carry -= e.amount; }
+  const showCarry = !joint && carry !== 0;
+  $("carryRow").hidden = $("totRow").hidden = !showCarry;
+  if (!joint) $("lNet").textContent = t(sumMode === "month" ? "sum.netM" : "sum.netP");
+  if (showCarry) {
+    const tot = carry + net, col = v => v < 0 ? "var(--r)" : v > 0 ? "var(--g)" : "";
+    $("lCarry").textContent = t("sum.carry", { date: fmtD(r.from) });
+    $("sCarry").textContent = (carry > 0 ? "+" : "") + won(carry); $("sCarry").style.color = col(carry);
+    $("lTot").textContent = r.to >= tk ? t("sum.balNow") : t("sum.balEnd");
+    $("sTot").textContent = won(tot); $("sTot").style.color = col(tot);
+  }
   const nt = $("note");
   nt.textContent = moved ? t("note.moved", { amt: won(moved) }) : skipped ? t("note.skipped", { amt: won(skipped) }) : joint ? t("note.joint", { zero: won(0) }) : "";
   nt.hidden = !nt.textContent;
@@ -440,7 +453,7 @@ let dataWin = null;
 function neededWindow() {
   const lf = ym.y + "-" + pad(ym.m + 1) + "-01", lt = ym.y + "-" + pad(ym.m + 1) + "-" + pad(dim(ym.y, ym.m));
   const r = sumRange(), ps = periods();
-  const from = [lf, r.from, ...(ps.length ? [ps[0].from] : [])].sort()[0];
+  const from = "0000-01-01";   // everything from the start, for the carried-over balance
   const to = [lt, r.to, ...(ps.length ? [ps[ps.length - 1].to] : [])].sort().pop();
   return { from, to: addDays(to, 1) };
 }
