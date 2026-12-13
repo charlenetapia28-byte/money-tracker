@@ -30,7 +30,7 @@ const showCode = c => c.slice(0, 5) + "-" + c.slice(5);
 /* ---------- state ---------- */
 let type = "spending", acct = "own", filter = "all", selDay = null, page = 1, editingId = null, delArm = false, delTimer = null;
 let ym = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
-let entries = [], jointAll = [], ready = false;
+let entries = [], jointAll = [], ready = false, allLedgers = [];
 let uid = null, myName = null, profile = {}, ledgers = [], ledgersLoaded = false, current = null;
 let fs = null, au = null, db = null, auth = null;
 let unsubEntries = null, unsubJoint = null, unsubLedgers = null, sheetKind = null;
@@ -502,44 +502,13 @@ function renderBar() {
   const L = cur();
   const ev = isEv(L);
   $("head").hidden = !L; $("tabpanel").hidden = !L || ev; $("evpanel").hidden = !L || !ev;
-  $("gearBtn").hidden = !ev; $("evSub").hidden = !ev;
+  $("evSub").hidden = !ev; $("shareBtn").hidden = !L;
   $("renBtn").setAttribute("aria-label", ev ? t("ev.renameAria") : t("top.rename"));
   $("acctBtn").hidden = !uid;
   if (L) { $("tName").textContent = L.name; endRename(); }
-  $("calPickName").innerHTML = L ? avatar(L, "av-s") + `<span>${esc(L.name)}</span>` : "";
   $("avBtn").innerHTML = L ? avatar(L, "av-l") : "";
   renderRail();
-  closeCalMenu();
 }
-
-/* calendar menu: calendars indented under "Switch calendar"; actions on the outer level */
-function openCalMenu() {
-  const L = cur(), sorted = ledgers.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const item = l => `<button class="mi ind${l.id === current ? " cur" : ""}" role="menuitem" data-id="${esc(l.id)}">${avatar(l, "av-s")}<span class="mit">${esc(l.name)}${isEv(l) && l.start ? `<small>${esc(evRange(l))}</small>` : ""}</span>${l.id === current ? '<span class="ck">✓</span>' : ""}</button>`;
-  const cals = sorted.filter(l => !isEv(l)), evs = sorted.filter(l => isEv(l)).sort((a, b) => String(b.start || "").localeCompare(String(a.start || "")));
-  $("calMenu").innerHTML = (cals.length ? `<div class="mh">${t("menu.calendars")}</div>` + cals.map(item).join("") : "") +
-    (evs.length ? `<div class="mh">${t("menu.events")}</div>` + evs.map(item).join("") : "") +
-    `<div class="msep"></div>
-     <button class="mi" role="menuitem" data-a="new">${t("menu.new")}</button>
-     <button class="mi" role="menuitem" data-a="join">${t("menu.join")}</button>` +
-    (L ? `<button class="mi" role="menuitem" data-a="cur">${esc(t("menu.currency", { cur: symbol(curCode()) + " " + curCode() }))}</button>` : "") +
-    (L ? (L.owner === uid ? `<button class="mi dng" role="menuitem" data-a="del">${esc(t("menu.delete", { name: L.name }))}</button>` : `<button class="mi" role="menuitem" data-a="leave">${esc(t("menu.leave", { name: L.name }))}</button>`) : "");
-  $("calMenu").hidden = false; $("calPick").setAttribute("aria-expanded", "true");
-}
-function closeCalMenu() { $("calMenu").hidden = true; $("calPick").setAttribute("aria-expanded", "false"); }
-$("calPick").addEventListener("click", e => { e.stopPropagation(); $("calMenu").hidden ? openCalMenu() : closeCalMenu(); });
-document.addEventListener("click", e => { if (!$("calMenu").hidden && !e.target.closest("#calMenu")) closeCalMenu(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeCalMenu(); });
-$("calMenu").addEventListener("click", e => {
-  const b = e.target.closest(".mi"); if (!b) return; closeCalMenu();
-  const L = cur();
-  if (b.dataset.id) { if (b.dataset.id !== current) setCurrent(b.dataset.id, true); }
-  else if (b.dataset.a === "new") openCreate(true);
-  else if (b.dataset.a === "join") openJoin("");
-  else if (b.dataset.a === "del" && L) askDeleteLedger(L, closeSheet);
-  else if (b.dataset.a === "leave") openShare();
-  else if (b.dataset.a === "cur" && L) openCurrency(L);
-});
 
 /* currency: one per calendar, changeable by any member */
 const curOptions = sel => CURRENCIES.map(c => `<option value="${c}"${c === sel ? " selected" : ""}>${esc(curLabel(c))}</option>`).join("");
@@ -558,7 +527,7 @@ function openCurrency(L) {
 }
 
 $("shareBtn").addEventListener("click", () => openShare());
-$("acctBtn").addEventListener("click", () => openAccount());
+$("acctBtn").addEventListener("click", () => openSettings());
 
 /* rename the calendar (any member can) */
 function endRename() { $("tnRow").hidden = false; $("renRow").hidden = true; }
@@ -578,8 +547,10 @@ $("renIn").addEventListener("keydown", e => { if (e.key === "Enter") { e.prevent
 function startLedgers() {
   const q = fs.query(fs.collection(db, "ledgers"), fs.where("members", "array-contains", uid));
   unsubLedgers = fs.onSnapshot(q, s => {
-    ledgers = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => Array.isArray(l.members));
+    allLedgers = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => Array.isArray(l.members));
+    ledgers = allLedgers.filter(l => !l.deletedAt);
     ledgersLoaded = true;
+    purgeExpired();
     if ($("msg").textContent === t("msg.loadingCals")) setMsg("");
     const next = current && ledgers.some(l => l.id === current) ? current
       : profile.current && ledgers.some(l => l.id === profile.current) ? profile.current
@@ -591,6 +562,7 @@ function startLedgers() {
       renderBar(); renderChips(); render();
     }
     if (sheetKind === "share") openShare();
+    if (sheetKind === "bin") openBin();
     nextStep();
   }, err => setMsg(errText(err, t("msg.loadCalsFail"))));
 }
@@ -641,6 +613,7 @@ function openCreate(canCancel, kind) {
     ${ev ? `<label for="cnBud" style="margin-top:12px">${t("new.budgetOpt")}</label><input id="cnBud" type="text" inputmode="decimal" autocomplete="off" placeholder="${esc(t("es.noBudget"))}">` : ""}
     <button class="btn pri" id="cnGo">${ev ? t("new.goEvent") : t("new.go")}</button>
     <button class="btn sec" id="cnJoin">${t("new.haveCode")}</button>
+    ${!canCancel && binList().length ? `<button class="btn sec" id="cnBin">${t("bin.title")} (${binList().length})</button>` : ""}
     ${canCancel ? `<button class="btn plain" id="cnX">${t("common.cancel")}</button>` : ""}<p class="derr" role="alert"></p>`);
   $("sheetBody").querySelectorAll(".kinds button").forEach(b => b.addEventListener("click", () => { if (b.dataset.k !== createKind) { const n = $("cnIn").value; openCreate(canCancel, b.dataset.k); $("cnIn").value = n; } }));
   if (ev) {
@@ -673,6 +646,7 @@ function openCreate(canCancel, kind) {
   $("cnIn").addEventListener("keydown", e => { if (e.key === "Enter") go(); });
   $("cnJoin").addEventListener("click", () => openJoin(""));
   if (canCancel) $("cnX").addEventListener("click", closeSheet);
+  if ($("cnBin")) $("cnBin").addEventListener("click", openBin);
 }
 
 function openJoin(code) {
@@ -713,7 +687,7 @@ function openShare() {
     <button class="btn sec" id="shCopy">${t("share.copyCode")}</button>
     <div class="lbl">${t("share.members", { n: L.members.length })}</div>
     ${sorted.map(id => `<div class="mem"><span>${esc(memberName(L, id))}${id === uid ? `<small>${t("common.you")}</small>` : ""}${id === L.owner ? `<small>${t("share.owner")}</small>` : ""}</span>${owner && id !== uid ? `<button class="sm${shareArm === id ? " arm" : ""}" data-rm="${esc(id)}">${shareArm === id ? t("share.removeAgain") : t("share.remove")}</button>` : ""}</div>`).join("")}
-    ${owner ? `<p style="margin-top:12px">${t("share.removeNote")}</p><button class="btn dng" id="shDelCal">${t("share.deleteCal")}</button>` : `<button class="btn dng${shareArm === "__leave" ? " arm" : ""}" id="shLeave">${shareArm === "__leave" ? t("share.leaveAgain") : t("share.leave")}</button>`}
+    ${owner ? `<p style="margin-top:12px">${t("share.removeNote")}</p>` : ""}
     <button class="btn plain" id="shX">${t("common.close")}</button><p class="derr" role="alert"></p>`);
   const copy = async (text, btn, label) => {
     try { await navigator.clipboard.writeText(text); btn.textContent = t("common.copied"); }
@@ -736,7 +710,6 @@ function openShare() {
       await batch.commit();
     } catch (err) { sheetErr(errText(err, t("share.removeFail"))); b.disabled = false; }
   }));
-  if ($("shDelCal")) $("shDelCal").addEventListener("click", () => { shareArm = null; askDeleteLedger(L); });
   const lv = $("shLeave");
   if (lv) lv.addEventListener("click", async () => {
     if (shareArm !== "__leave") { shareArm = "__leave"; openShare(); return; }
@@ -769,13 +742,13 @@ function openJointIntro() {
 
 /* ---------- "are you sure?" ---------- */
 // back: reopens the sheet you came from if they cancel. run: does the work and throws to show an error.
-function confirmBox({ title, body, yes, back, run }) {
+function confirmBox({ title, body, yes, back, run, busy }) {
   openSheet("confirm", `<h2>${esc(title)}</h2>${body}
     <button class="btn dng solid" id="cfYes">${esc(yes)}</button>
     <button class="btn sec" id="cfNo">${t("common.cancel")}</button><p class="derr" role="alert"></p>`);
   $("cfNo").addEventListener("click", () => back ? back() : closeSheet());
   $("cfYes").addEventListener("click", async () => {
-    const b = $("cfYes"); b.disabled = true; $("cfNo").disabled = true; b.textContent = t("common.deleting");
+    const b = $("cfYes"); b.disabled = true; $("cfNo").disabled = true; b.textContent = busy || t("common.deleting");
     try { await run(); closeSheet(); }
     catch (err) { b.disabled = false; $("cfNo").disabled = false; b.textContent = yes; sheetErr(err && err.code === "auth/popup-closed-by-user" ? t("del.reauth") : errText(err, t("err.generic"))); }
   });
@@ -819,21 +792,93 @@ async function deleteLedger(L) {
   }
   const b = fs.writeBatch(db); if (L.inviteCode) b.delete(fs.doc(db, "invites", L.inviteCode)); b.delete(fs.doc(db, "ledgers", L.id)); await b.commit();
 }
-function askDeleteLedger(L, back = openShare) {
-  const n = L.members.length;
+function askDeleteLedger(L, back = () => openSettings("cal")) {
+  const others = L.members.length - 1;
   confirmBox({
     title: t("del.calTitle", { name: L.name }),
-    body: `<p>${n > 1 ? t("del.calBodyAll", { n }) : t("del.calBody")}</p><p>${t("del.noRecover")}</p>`,
-    yes: t("del.calYes"),
+    body: `<p>${t("del.trashBody", { name: esc(L.name) })}</p>${others > 0 ? `<p>${t("del.trashAll", { n: others })}</p>` : ""}`,
+    yes: t("del.trashYes"),
     back,
-    run: async () => { await deleteLedger(L); setMsg(t("msg.deleted", { name: L.name }), true); setTimeout(() => setMsg(""), 3000); }
+    run: async () => { await fs.updateDoc(fs.doc(db, "ledgers", L.id), { deletedAt: Date.now(), deletedBy: uid }); setMsg(t("msg.trashed", { name: L.name }), true); setTimeout(() => setMsg(""), 4000); }
   });
+}
+
+/* ---------- Recently deleted: calendars wait here 30 days before they're deleted for good (v16) ---------- */
+const BIN_DAYS = 30, DAY_MS = 86400000;
+const binList = () => allLedgers.filter(l => l.deletedAt).sort((a, b) => b.deletedAt - a.deletedAt);
+const daysLeft = l => Math.max(0, BIN_DAYS - Math.floor((Date.now() - l.deletedAt) / DAY_MS));
+const purging = new Set();
+function purgeExpired() {
+  for (const L of allLedgers) {
+    if (!L.deletedAt || L.owner !== uid || purging.has(L.id) || Date.now() - L.deletedAt < BIN_DAYS * DAY_MS) continue;
+    purging.add(L.id); deleteLedger(L).catch(() => purging.delete(L.id));
+  }
+}
+function openBin() {
+  const list = binList();
+  openSheet("bin", `<h2>${t("bin.title")}</h2><p>${t("bin.body")}</p>
+    <div class="slist">${list.length ? list.map(l => `<div class="binrow">${avatar(l, "av-s")}<span class="bn"><b>${esc(l.name)}</b><small>${esc(fmtD(new Date(l.deletedAt).toISOString().slice(0, 10), true))} · ${esc(t("bin.left", { n: daysLeft(l) }))}${l.owner !== uid ? " · " + esc(t("bin.by", { name: memberName(l, l.owner) })) : ""}</small></span>
+      ${l.owner === uid ? `<span class="ba"><button class="pg" data-pg="${esc(l.id)}">${t("bin.purge")}</button><button class="rs" data-rs="${esc(l.id)}">${t("bin.restore")}</button></span>` : ""}</div>`).join("") : `<p class="empty" style="margin:10px">${t("bin.empty")}</p>`}</div>
+    <button class="btn sec" id="bnBack">${t("common.back")}</button><p class="derr" role="alert"></p>`);
+  $("bnBack").addEventListener("click", () => ledgers.length ? openSettings("cal") : (closeSheet(), nextStep()));
+  $("sheetBody").querySelectorAll("[data-rs]").forEach(b => b.addEventListener("click", async () => {
+    const L = allLedgers.find(l => l.id === b.dataset.rs); if (!L) return;
+    b.disabled = true;
+    try {
+      await fs.updateDoc(fs.doc(db, "ledgers", L.id), { deletedAt: fs.deleteField(), deletedBy: fs.deleteField() });
+      closeSheet(); await setCurrent(L.id, true); setMsg(t("bin.restored", { name: L.name }), true); setTimeout(() => setMsg(""), 3000);
+    } catch (err) { b.disabled = false; sheetErr(errText(err, t("bin.fail"))); }
+  }));
+  $("sheetBody").querySelectorAll("[data-pg]").forEach(b => b.addEventListener("click", () => {
+    const L = allLedgers.find(l => l.id === b.dataset.pg); if (!L) return;
+    confirmBox({
+      title: t("bin.purgeTitle", { name: L.name }), body: `<p>${t("bin.purgeBody")}</p>`, yes: t("bin.purgeYes"), back: openBin,
+      run: async () => { purging.add(L.id); await deleteLedger(L); }
+    });
+  }));
+}
+
+/* ---------- Settings: two tabs, Calendar and Account (v16) ---------- */
+const setTabs = on => `<h2>${t("acc.title")}</h2><div class="stabs" role="tablist"><button data-st="cal" class="${on === "cal" ? "on" : ""}" role="tab" aria-selected="${on === "cal"}">${t("set.tabCal")}</button><button data-st="acc" class="${on === "acc" ? "on" : ""}" role="tab" aria-selected="${on === "acc"}">${t("set.tabAcc")}</button></div>`;
+function wireTabs() { $("sheetBody").querySelectorAll("[data-st]").forEach(b => b.addEventListener("click", () => openSettings(b.dataset.st))); }
+let setTab = "cal";
+function openSettings(tab) {
+  setTab = tab || setTab;
+  if (setTab === "acc") return openAccount();
+  const L = cur(), mine = binList().length;
+  const go = (id, label, extra = "") => `<button class="mi" id="${id}">${label}<span class="ck">${extra}›</span></button>`;
+  openSheet("account", setTabs("cal") +
+    (L ? `<div class="scur">${avatar(L, "av-s")}<span><b>${esc(L.name)}</b>${isEv(L) && L.start ? `<small>${esc(evRange(L))}</small>` : ""}</span></div>
+    <div class="slist">${go("stShare", t("set.share"), `${L.members.length}&ensp;`)}${isEv(L) ? go("stTrip", t("set.trip")) : ""}${go("stCur", esc(t("menu.currency", { cur: symbol(curCode()) + " " + curCode() })))}
+      ${L.owner === uid ? `<button class="mi dng" id="stDel">${esc(t("menu.delete", { name: L.name }))}</button>` : `<button class="mi dng" id="stLeave">${esc(t("menu.leave", { name: L.name }))}</button>`}</div>` : "") +
+    `<div class="slh">${t("set.other")}</div>
+    <div class="slist">${go("stNew", t("set.newCal"))}${go("stJoin", t("menu.join"))}${go("stBin", t("bin.title"), mine ? mine + "&ensp;" : "")}</div>
+    <button class="btn plain" id="stX">${t("common.close")}</button><p class="derr" role="alert"></p>`);
+  wireTabs();
+  $("stX").addEventListener("click", closeSheet);
+  $("stNew").addEventListener("click", () => openCreate(true));
+  $("stJoin").addEventListener("click", () => openJoin(""));
+  $("stBin").addEventListener("click", openBin);
+  if (!L) return;
+  $("stShare").addEventListener("click", () => openShare());
+  if ($("stTrip")) $("stTrip").addEventListener("click", openEvSettings);
+  $("stCur").addEventListener("click", () => openCurrency(L));
+  if ($("stDel")) $("stDel").addEventListener("click", () => askDeleteLedger(L));
+  if ($("stLeave")) $("stLeave").addEventListener("click", () => confirmBox({
+    title: t("menu.leave", { name: L.name }), body: `<p>${t("leave.body", { name: esc(L.name) })}</p>`, yes: t("leave.yes"), busy: t("share.leaving"),
+    back: () => openSettings("cal"),
+    run: async () => {
+      if (isEv(L)) { await logOnly(L.id, "leave"); await fs.updateDoc(fs.doc(db, "ledgers", L.id), { members: fs.arrayRemove(uid) }); }
+      else await fs.updateDoc(fs.doc(db, "ledgers", L.id), { members: fs.arrayRemove(uid), ["memberNames." + uid]: fs.deleteField() });
+    }
+  }));
 }
 
 /* ---------- account: name, sign out, delete account (required by Google Play) ---------- */
 function openAccount() {
   const email = auth && auth.currentUser && auth.currentUser.email || "";
-  openSheet("account", `<h2>${t("acc.title")}</h2><p>${esc(email)}</p>
+  setTab = "acc";
+  openSheet("account", setTabs("acc") + `<p>${esc(email)}</p>
     <label for="acName">${t("acc.name")}</label><input id="acName" maxlength="30" value="${esc(myName || "")}">
     <button class="btn sec" id="acSave">${t("acc.saveName")}</button>
     <label for="acLang" style="margin-top:18px">${t("acc.lang")}</label><select id="acLang">${langOptions()}</select>
@@ -846,6 +891,7 @@ function openAccount() {
     <button class="btn plain" id="acX">${t("common.close")}</button>
     <p class="derr" role="alert"></p>
     <p class="legal"><a href="./privacy.html" target="_blank" rel="noopener">${t("acc.privacy")}</a></p>`);
+  wireTabs();
   $("acX").addEventListener("click", closeSheet);
   $("acLang").addEventListener("change", e => { changeLang(e.target.value); openAccount(); });
   for (const b of $("sheetBody").querySelectorAll(".themes button")) { b.classList.toggle("on", b.dataset.t === themePref()); b.addEventListener("click", () => applyTheme(b.dataset.t)); }
@@ -861,7 +907,7 @@ function openAccount() {
     finally { $("acSave").disabled = false; }
   });
   $("acDel").addEventListener("click", () => {
-    const solo = ledgers.filter(L => L.members.length === 1).map(L => "“" + esc(L.name) + "”");
+    const solo = allLedgers.filter(L => L.members.length === 1).map(L => "“" + esc(L.name) + "”");
     confirmBox({
       title: t("del.accTitle"),
       body: `<p>${t("del.accSure")}</p>
@@ -886,7 +932,7 @@ $("signLang").addEventListener("change", e => changeLang(e.target.value));
 async function deleteAccount() {
   // Ask Google to confirm it's really you first, so the final step can't fail half-way.
   if (!DEMO && au.reauthenticateWithPopup) await au.reauthenticateWithPopup(auth.currentUser, new au.GoogleAuthProvider());
-  for (const L of ledgers.slice()) {
+  for (const L of allLedgers.slice()) {
     const ref = fs.doc(db, "ledgers", L.id), others = L.members.filter(x => x !== uid);
     if (!others.length) await deleteLedger(L);
     else if (L.owner === uid) {
@@ -1552,14 +1598,12 @@ function openEvSettings() {
       <button class="mi" id="esCur">${esc(t("menu.currency", { cur: symbol(curCode()) + " " + curCode() }))}<span class="ck">›</span></button>
       <button class="mi" id="esShare">${t("es.members", { n: L.members.length })}<span class="ck">›</span></button>
     </div>
-    ${L.owner === uid ? `<button class="btn dng" id="esDel">${esc(t("menu.delete", { name: L.name }))}</button>` : ""}
     <button class="btn plain" id="esX">${t("common.close")}</button><p class="derr" role="alert"></p>`);
   $("esBud").addEventListener("input", e => { e.target.value = fmtAmt(e.target.value); });
   $("esX").addEventListener("click", closeSheet);
   $("esHist").addEventListener("click", openHistory);
   $("esCur").addEventListener("click", () => openCurrency(L));
   $("esShare").addEventListener("click", () => openShare());
-  if ($("esDel")) $("esDel").addEventListener("click", () => askDeleteLedger(L, openEvSettings));
   $("esSave").addEventListener("click", async () => {
     const s = $("esStart").value, en = $("esEnd").value || s, bud = parseAmt($("esBud").value);
     if (!s) return sheetErr(t("es.needStart"));
@@ -1574,7 +1618,7 @@ function openEvSettings() {
     catch (err) { $("esSave").disabled = false; sheetErr(errText(err, t("err.save"))); }
   });
 }
-$("gearBtn").addEventListener("click", openEvSettings);
+
 
 let histShown = 30;
 function openHistory() {
@@ -1644,7 +1688,7 @@ function resetAll() {
   if (unsubEv) unsubEv(); if (unsubHist) unsubHist();
   unsubEntries = unsubJoint = unsubLedgers = unsubEv = unsubHist = null;
   evEntries = []; evHist = []; evEditing = null; evPaid = evWho = null; evSplitTouched = false;
-  entries = []; jointAll = []; ledgers = []; dataWin = null; ledgersLoaded = false; current = null; myName = null; profile = {};
+  entries = []; jointAll = []; ledgers = []; allLedgers = []; dataWin = null; ledgersLoaded = false; current = null; myName = null; profile = {};
   filter = "all"; selDay = null; page = 1; editingId = null; ready = false;
   $("editNote").hidden = true; $("cancelEdit").hidden = true; $("delEdit").hidden = true; setType("spending");
   closeSheet(); renderBar(); renderChips();

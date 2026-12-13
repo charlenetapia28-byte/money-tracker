@@ -409,29 +409,45 @@ input,select{min-height:40px;font-size:15px;border-radius:10px;padding:6px 10px}
 h1{font-size:clamp(19px,5vw,22px);letter-spacing:-.01em}
 .avbtn .av{width:34px;height:34px;font-size:17px}
 .brand img{width:30px;height:30px}
+/* ---------- v16: Settings (Calendar / Account), Recently deleted, no calendar dropdown ---------- */
+#shareBtn{margin-left:auto;flex:none}
+#head{margin-bottom:10px}
+#tnRow{gap:2px}
+.evsub{margin:4px 0 0}
+.stabs{display:grid;grid-template-columns:1fr 1fr;gap:3px;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:3px;margin:4px 0 14px}
+.stabs button{min-height:38px;border:0;border-radius:8px;background:none;color:var(--mut);font-weight:500;font-size:14.5px}
+.stabs button.on{background:var(--s3);color:var(--ink);font-weight:600}
+.scur{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.scur b{font-size:16px;font-weight:600}
+.scur small{display:block;color:var(--mut);font-size:12.5px;font-weight:400}
+.slist{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:4px;margin:0 0 12px}
+.slist .mi .ck{color:var(--mut);font-size:15px}
+.slist .mi.dng{color:var(--r)}
+.slh{font-size:12.5px;color:var(--mut);font-weight:600;margin:14px 2px 6px}
+.binrow{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:10px 6px;border-top:1px solid var(--line)}
+.binrow:first-child{border-top:0}
+.binrow .bn b{display:block;font-weight:600}
+.binrow .bn small{color:var(--mut);font-size:12.5px}
+.binrow .ba{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end}
+.binrow .ba button{min-height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--s2);font-size:13.5px;font-weight:500}
+.binrow .ba .rs{color:var(--j);border-color:var(--j)}
+.binrow .ba .pg{color:var(--r);border-color:var(--err-line);background:none}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hband" id="hband">
   <header class="top">
-    <div class="topl"><button class="iconbtn railbtn" id="railBtn" type="button" hidden aria-expanded="false" aria-controls="rail" data-i18n-aria="rail.show" aria-label="Show my calendars"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
-      <button class="iconbtn" id="acctBtn" type="button" hidden data-i18n-aria="top.account" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+    <div class="topl"><button class="iconbtn railbtn" id="railBtn" type="button" hidden aria-expanded="false" aria-controls="rail" data-i18n-aria="rail.show" aria-label="Show my calendars"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
     <div class="brand"><img src="./icons/icon-192.png" alt="Shared Money Tracker" width="30" height="30"></div>
-    <div class="topr"><button class="iconbtn" id="themeBtn" aria-label="Switch to light mode"></button></div>
+    <div class="topr"><button class="iconbtn" id="acctBtn" type="button" hidden data-i18n-aria="top.account" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button class="iconbtn" id="themeBtn" aria-label="Switch to light mode"></button></div>
   </header>
   <div id="msg" class="msg info">Connecting…</div>
 
   <div id="head" hidden>
-    <div class="tname" id="tnRow"><button class="avbtn" id="avBtn" type="button" data-i18n-aria="pic.title" aria-label="Calendar picture"></button><h1 id="tName"></h1><button class="edit" id="renBtn" data-i18n-aria="top.rename" aria-label="Rename this calendar">✎</button></div>
+    <div class="tname" id="tnRow"><button class="avbtn" id="avBtn" type="button" data-i18n-aria="pic.title" aria-label="Calendar picture"></button><h1 id="tName"></h1><button class="edit" id="renBtn" data-i18n-aria="top.rename" aria-label="Rename this calendar">✎</button><button class="pill" id="shareBtn" type="button" data-i18n="top.share">Share</button></div>
     <p class="evsub" id="evSub" hidden></p>
     <div class="rename" id="renRow" hidden><input id="renIn" maxlength="40" aria-label="Calendar name"><button class="pill" id="renSave" data-i18n="common.save">Save</button><button class="pill" id="renX" data-i18n="common.cancel">Cancel</button></div>
-    <div class="calbar">
-      <button class="calpick" id="calPick" type="button" aria-haspopup="menu" aria-expanded="false"><span id="calPickName"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <div class="menu" id="calMenu" role="menu" hidden></div>
-      <button class="pill" id="shareBtn" type="button" data-i18n="top.share">Share</button>
-      <button class="iconbtn" id="gearBtn" type="button" hidden data-i18n-aria="es.title" aria-label="Event settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
-    </div>
   </div>
   </div>
 
