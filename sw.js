@@ -1,8 +1,8 @@
 // Shared Money Tracker service worker.
 // Keeps the app's own files so it opens fast and works with a weak signal.
 // Your data is not cached here: Firestore handles that itself.
-const CACHE = "smt-v4";
-const SHELL = ["./", "./index.html", "./app.js", "./config.js", "./manifest.webmanifest", "./icons/icon-192.png", "./privacy.html"];
+const CACHE = "smt-v12";
+const SHELL = ["./", "./index.html", "./app.js", "./i18n.js", "./config.js", "./manifest.webmanifest", "./icons/icon-192.png", "./privacy.html"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
